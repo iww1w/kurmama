@@ -132,6 +132,14 @@ button:focus-visible{outline:3px solid #723d5a;outline-offset:3px}
   .marquee span::before,.marquee span::after{display:none}.footbar{font-size:.65rem}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}.confetti{display:none}}
+
+/* Keep the illuminated marquee identical in proportions at phone widths. */
+.marquee{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:4px;justify-items:center;min-width:0}
+.marquee b{font-size:clamp(15px,6.35vw,26.56px);font-size:clamp(14px,7cqw,26.56px);line-height:1.2;white-space:nowrap;letter-spacing:-.6px;min-width:0}
+.marquee span{display:flex;justify-content:center;align-items:center;gap:6px;gap:clamp(3px,1.5cqw,6px);min-width:0;white-space:nowrap}
+.marquee span::before,.marquee span::after{display:block;flex:none;width:6px;width:clamp(4px,1.7cqw,6px);height:auto;aspect-ratio:1}
+.marquee-heart{display:block;flex:none;width:22px;width:clamp(14px,6cqw,22px);height:auto;overflow:visible;filter:drop-shadow(0 1.4px 0 #bc3d68)}
+@media(max-width:365px){.marquee{column-gap:2px}.marquee b{-webkit-text-stroke:2px #fff;text-shadow:0 2px #ab3e68,1px 2px #ab3e68,-1px 2px #ab3e68}}
 </style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -266,7 +274,7 @@ button:focus-visible{outline:3px solid #723d5a;outline-offset:3px}
 </g>
 </defs></svg>
 <main class="wrap"><div class="kicker"><span>♡</span> Секретный автомат <span>♡</span></div><p class="sub">Я кое-что спрятал для тебя ♡</p>
-<div class="cabinet"><div class="marquee"><span>♥</span><b>Plush Kurmama</b><span>♥</span></div>
+<div class="cabinet"><div class="marquee"><span aria-hidden="true"><svg class="marquee-heart" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#ff739d" stroke="#e45b89" stroke-width=".7" d="M12 22C8 18 2 14 2 7.8 2 1.8 9.2.6 12 5.4 14.8.6 22 1.8 22 7.8 22 14 16 18 12 22Z"/></svg></span><b>Plush Kurmama</b><span aria-hidden="true"><svg class="marquee-heart" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#ff739d" stroke="#e45b89" stroke-width=".7" d="M12 22C8 18 2 14 2 7.8 2 1.8 9.2.6 12 5.4 14.8.6 22 1.8 22 7.8 22 14 16 18 12 22Z"/></svg></span></div>
 <div class="glass" id="glass"><svg id="scene" viewBox="0 0 360 328" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Игровой автомат с девятью призами">
 <defs>
   <linearGradient id="glassBg" x2="0" y2="1"><stop stop-color="#ddaaca"/><stop offset=".35" stop-color="#f8d3e2"/><stop offset=".68" stop-color="#fff0de"/><stop offset="1" stop-color="#ffc0cc"/></linearGradient>
@@ -384,7 +392,6 @@ const scene=$('scene'), mechanism=$('mechanism'), claw=$('claw'), status=$('mess
 const overlay=$('overlay'), drop=$('drop'), lBtn=$('left'), rBtn=$('right'), again=$('again');
 const toys=[...document.querySelectorAll('.toy')], orig=toys.map(t=>t.getAttribute('transform'));
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const storageKey='plush-kurmama-collection-v1', validKeys=new Set(toys.map(t=>t.dataset.key));
 const collected=new Set(), coffee=toys.find(t=>t.dataset.key==='coffee');
 const home=179, rest=64, chute=322, offset=50;
 let x=home, y=rest, desiredX=home, busy=false, attempt=1, holdDir=0, holdSince=0;
@@ -401,17 +408,6 @@ const gifts={
   coffee:['Кофе для Ксюши!','Пусть кофе всегда будет вкусным, а день — тёплым. Следующий кофе с меня :)']
 }
 
-function readCollection(){
-  try{
-    const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');
-    if(Array.isArray(saved))for(const key of saved)if(validKeys.has(key))collected.add(key);
-  }catch{}
-}
-function saveCollection(){
-  readCollection();
-  try{localStorage.setItem(storageKey,JSON.stringify([...collected]))}
-  catch{$('hint').textContent='Браузер не смог сохранить коллекцию. Она останется здесь, пока открыта игра.'}
-}
 function available(){return toys.filter(t=>!collected.has(t.dataset.key))}
 function syncCollection(){
   for(const t of toys)t.style.visibility=collected.has(t.dataset.key)?'hidden':'visible';
@@ -419,7 +415,6 @@ function syncCollection(){
   scene.setAttribute('aria-label','Плюшевый автомат. Осталось призов: '+available().length);
 }
 function finishCollection(){
-  readCollection();
   syncCollection();
   if(available().length)return false;
   status.textContent='Все подарки собраны! ♡';
@@ -557,7 +552,6 @@ async function grab(){
   await fallPair(target,coffeeBonus);
   collected.add(key);
   if(coffeeBonus)collected.add('coffee');
-  saveCollection();
   syncCollection();
   await tween(home,rest,390,0);
   showPrize(target,coffeeBonus);
@@ -631,8 +625,8 @@ document.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('blur',()=>{holdDir=0});
-window.addEventListener('storage',e=>{if(e.key===storageKey&&!busy)finishCollection()});
-window.addEventListener('pageshow',()=>{if(!busy)finishCollection()});
+// A fresh visit starts an empty collection; returning via browser back/forward does too.
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 draw();
 finishCollection();
 })();
